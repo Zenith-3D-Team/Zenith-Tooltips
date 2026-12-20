@@ -4,7 +4,29 @@ const Kit := preload("res://scripts/ui/factorio/kit.gd")
 const Craft := preload("craft_cursor.gd")
 const CountedIcon := preload("counted_icon.gd")
 const Machine := preload("machine_hover.gd")
-const MACHINE_KEYS := ["cs", "ms", "pr", "io", "bn", "el", "pw", "temp", "inv", "m", "ln", "reason", "st", "kills", "held"]
+const MACHINE_KEYS := [
+	"cs", "ms", "pr", "io", "bn", "el", "pw", "temp", "inv", "m", "ln", "reason", "st", "kills", "held",
+	"ra", "rk", "md", "ag", "ac", "en", "nb", "pf", "pflow", "hi", "ip", "la", "slots", "bay", "lc_id",
+	"ins", "lt", "ug", "ts", "sig", "plat", "rad", "tur", "mine", "cb", "lp", "sw", "dp", "spk", "lbl",
+	"pl", "ox", "rq", "ow", "hp",
+]
+const BUILDING_TYPES := [
+	"heat-pipe", "electric-pole", "pipe", "pipe-to-ground", "storage-tank", "infinity-pipe",
+	"container", "logistic-container", "linked-container", "infinity-container",
+	"cargo-landing-pad", "space-platform-hub", "cargo-bay",
+	"underground-belt", "splitter", "lane-splitter", "linked-belt",
+	"train-stop", "rail-signal", "rail-chain-signal",
+	"locomotive", "cargo-wagon", "fluid-wagon", "artillery-wagon",
+	"car", "spider-vehicle",
+	"wall", "gate", "land-mine",
+	"entity-ghost", "resource",
+]
+const LOCAL_FIRST_TYPES := [
+	"transport-belt", "splitter", "lane-splitter", "underground-belt", "linked-belt",
+	"train-stop", "rail-signal", "rail-chain-signal", "heat-pipe", "gate", "wall",
+	"resource", "entity-ghost", "lamp", "power-switch",
+	"locomotive", "cargo-wagon", "fluid-wagon", "artillery-wagon",
+]
 
 var options: Dictionary
 var craft := Craft.new()
@@ -91,7 +113,11 @@ func reposition(source, mouse: Vector2) -> void:
 
 
 func present_hover(source, info: Dictionary, rows: Array, heat: Variant, mouse: Vector2, delta: float) -> bool:
-	var rec: Variant = source.input.get("hovered") if source.input != null else null
+	var rec: Variant = null
+	if source.has_method("_hovered_rec"):
+		rec = source.call("_hovered_rec")
+	elif source.input != null:
+		rec = source.input.call("_selected_entity") if source.input.has_method("_selected_entity") else source.input.get("hovered")
 	var kind := ""
 	var proto_name := ""
 	var stats: Dictionary = {}
@@ -114,7 +140,14 @@ func present_hover(source, info: Dictionary, rows: Array, heat: Variant, mouse: 
 			break
 	var is_classic_crafter: bool = int(info.get("cs", 0)) > 0 and int(info.get("ms", 0)) > 0 and (
 		info.has("pr") and info.has("io") and info.io.has("i") and not info.io.get("o", []).is_empty())
-	var machine: bool = options.machines and has_machine_data and (kind in Machine.MACHINE_TYPES or is_classic_crafter)
+	var is_building: bool = bool(options.get("buildings", true)) and kind in BUILDING_TYPES
+	var is_belt: bool = kind == "transport-belt" and bool(options.get("belts", false))
+	var is_pipe: bool = kind in ["pipe", "pipe-to-ground", "storage-tank", "infinity-pipe"]
+	var pipe_ready: bool = is_pipe and options.fluids and (not rows.is_empty() or int(info.get("ox", 0)) == 1 or info.has("ip"))
+	var local_ready: bool = kind in LOCAL_FIRST_TYPES and (is_building or is_belt or kind in Machine.MACHINE_TYPES)
+	var machine: bool = (options.machines and (kind in Machine.MACHINE_TYPES or is_classic_crafter) and (has_machine_data or local_ready)) \
+		or (is_building and (has_machine_data or local_ready or pipe_ready)) \
+		or is_belt
 	if not machine and (not options.fluids or (rows.is_empty() and heat == null)):
 		return false
 	var viewport := get_viewport().get_visible_rect().size
@@ -141,7 +174,8 @@ func present_hover(source, info: Dictionary, rows: Array, heat: Variant, mouse: 
 				state = "idle"
 		elif state == "working" and source.world != null and int(source.world.working.get(unit, -1)) == 0:
 			state = "idle"
-		changed = craft.present(info, state, int(viewport.x / factor) - Kit.px(28), delta, kind, proto_name, stats, heat) or changed
+		var ctx := _build_ctx(source, rec, unit, kind, rows, m)
+		changed = craft.present(info, state, int(viewport.x / factor) - Kit.px(28), delta, kind, proto_name, stats, heat, ctx) or changed
 	else:
 		changed = _show_fluids(source, rows, heat) or changed
 	if changed or viewport != _cached_viewport or factor != _cached_factor or _cached_size == Vector2.ZERO:
@@ -166,3 +200,51 @@ func present_hover(source, info: Dictionary, rows: Array, heat: Variant, mouse: 
 	panel.position = pos.clamp(Vector2.ZERO, limit)
 	panel.show()
 	return true
+
+
+func _build_ctx(source, rec: Variant, unit: int, kind: String, rows: Array, m: Variant) -> Dictionary:
+	var ctx := {"fluid_rows": rows}
+	if rec != null:
+		ctx["extra"] = rec.extra
+		if kind == "entity-ghost" and rec.extra.has("gh") and source.world != null and source.world.protos != null:
+			var inner: Variant = source.world.protos.entity(int(rec.extra["gh"]))
+			if inner != null:
+				ctx["ghost_name"] = str(inner.name)
+				if m != null and m.has_method("count_of"):
+					ctx["have"] = int(m.count_of(str(inner.name)))
+	if source.world != null and unit > 0:
+		if source.world.working.has(unit):
+			ctx["working"] = int(source.world.working[unit])
+		if kind == "lamp":
+			var lc: Variant = source.world.get("lamp_colors")
+			if lc is Dictionary and (lc as Dictionary).has(unit):
+				ctx["lamp_color"] = int((lc as Dictionary)[unit])
+			var la: Variant = source.world.get("lamp_always")
+			if la is Dictionary and (la as Dictionary).has(unit):
+				ctx["lamp_always"] = bool((la as Dictionary)[unit])
+	if m != null:
+		if kind == "lab":
+			var res: Variant = m.get("research")
+			if res is String:
+				ctx["research"] = res
+			var rp: Variant = m.get("research_progress")
+			if rp is float or rp is int:
+				ctx["research_progress"] = float(rp)
+		if kind in ["locomotive", "cargo-wagon", "fluid-wagon", "artillery-wagon"] and unit > 0:
+			var tmap: Variant = m.get("train_of_unit")
+			var trains: Variant = m.get("trains")
+			if tmap is Dictionary and trains is Dictionary and (tmap as Dictionary).has(unit):
+				var tid: Variant = (tmap as Dictionary)[unit]
+				if (trains as Dictionary).has(tid):
+					ctx["train"] = (trains as Dictionary)[tid]
+		if kind == "transport-belt" and unit > 0:
+			var fz: Variant = m.get("frozen")
+			if fz is Dictionary and (fz as Dictionary).has(unit):
+				ctx["frozen"] = true
+	if kind in ["wall", "gate", "car", "spider-vehicle", "ammo-turret", "electric-turret", "fluid-turret", "artillery-turret"] and unit > 0:
+		var combat: Variant = source.input.get("combat") if source.input != null else null
+		if combat != null:
+			var hmap: Variant = combat.get("_health")
+			if hmap is Dictionary and (hmap as Dictionary).has(unit):
+				ctx["health"] = float((hmap as Dictionary)[unit])
+	return ctx

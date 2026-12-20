@@ -8,6 +8,7 @@ const Slot := preload("res://scripts/ui/factorio/slot.gd")
 
 const WIDTH_CACHE_MAX := 512
 static var _width_cache: Dictionary = {}
+static var _swatch_cache: Dictionary = {}
 
 var icon: TextureRect
 var count: Label
@@ -53,6 +54,42 @@ func set_item(item: String, quality := "") -> void:
 	_quality_name = quality
 	if icon.get_meta(Kit.ICON_META, "") != item:
 		Kit.icon_into(icon, item)
+	_apply_quality(quality, q_was_vis)
+
+
+func set_texture(tex: Texture2D, key: String, quality := "") -> void:
+	if _fitted and key == _item_name and quality == _quality_name and icon.texture == tex:
+		return
+	var q_was_vis := _quality != null and _quality.visible
+	_item_name = key
+	_quality_name = quality
+	icon.set_meta(Kit.ICON_META, key)
+	icon.texture = tex
+	_apply_quality(quality, q_was_vis)
+
+
+func set_swatch(color: Color, key := "") -> void:
+	var sk := key if key != "" else ("swatch:%s" % color.to_html(false))
+	var hex := color.to_html(true)
+	var tex: Texture2D = _swatch_cache.get(hex)
+	if tex == null:
+		var img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+		img.fill(color)
+		# Crisp 2px dark border so bright/white swatches stand out against dark tooltip bg.
+		for p in 32:
+			for b in 2:
+				img.set_pixel(p, b, Color(0, 0, 0, 0.85))
+				img.set_pixel(p, 31 - b, Color(0, 0, 0, 0.85))
+				img.set_pixel(b, p, Color(0, 0, 0, 0.85))
+				img.set_pixel(31 - b, p, Color(0, 0, 0, 0.85))
+		tex = ImageTexture.create_from_image(img)
+		if _swatch_cache.size() >= 64:
+			_swatch_cache.clear()
+		_swatch_cache[hex] = tex
+	set_texture(tex, sk, "")
+
+
+func _apply_quality(quality: String, q_was_vis: bool) -> void:
 	var mark := Slot.quality_icon(quality)
 	if mark != null and _quality == null:
 		_quality = Production.icon(mark, 14)

@@ -15,9 +15,11 @@ Nothing it does changes the game: it only changes what Zenith shows when you poi
   The fluid's temperature is off unless you switch it on.
 - **Machine side panel.** Production rates above the stored amounts, modules and beacons, turret
   figures, logistics, energy, health and more, each section on its own switch.
-- **Every machine.** Factorio 2.1 and Space Age: assemblers, furnaces, rocket silos, mining drills,
+- **Every building.** Factorio 2.1 and Space Age: assemblers, furnaces, rocket silos, mining drills,
   pumpjacks, labs, boilers, generators, reactors, solar panels, accumulators, beacons, roboports,
-  turrets, pumps, inserters, combinators, loaders and the Space Age buildings.
+  turrets, pumps, inserters, combinators, loaders, chests, electric poles, train stops, signals,
+  vehicles, walls, lamps, ghosts and the Space Age buildings.
+- **Belts.** A tooltip for transport belts, undergrounds and splitters, off unless you switch it on.
 
 Turn the add-on off and Zenith's standard cursor and panel come back.
 
@@ -36,6 +38,8 @@ In **Settings -> Add-ons -> Tooltips**; changes are saved as you make them.
 - **Machine cursor:** show the machine card, ingredient and input icons, input amounts, output
   amounts, speed, progress bar, bar label, progress percentage.
 - **Fluids:** compact fluid card, fluid capacity, fluid temperature (off by default).
+- **Buildings:** the expanded cards for buildings other than machines, and the transport belt
+  tooltip (off by default).
 - **Machine side panel:** use the detailed panel, mod names, machine status, speed, production
   rates, quality, pollution, products and kills, inventory, last user, health, energy.
 
